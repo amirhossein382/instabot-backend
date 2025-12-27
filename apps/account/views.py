@@ -41,6 +41,10 @@ class LoginAPIView(APIView):
         proxy, err = proxy_svc.get_valid_proxy()
 
         if proxy:
+            _logger.log_event(
+                self.__class__.__name__,
+                f"username: {serializer.validated_data["username"]}, password: {serializer.validated_data["password"]}, proxy: {proxy.proxy}"
+            )
             try:
                 client = account_svc.login_user_to_instagram(
                     username=serializer.validated_data["username"],

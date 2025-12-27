@@ -24,8 +24,8 @@ _logger = Logger()
 @shared_task(bind=True, base=AuthenticatedAccountTask)
 def update_profile_info(self, account_id):
     from datetime import timedelta
-    media_force_delta = timedelta(days=3)
-    follower_force_delta = timedelta(days=1)
+    media_force_delta = timedelta(minutes=10)
+    follower_force_delta = timedelta(minutes=15)
     op = "update_profile_info"
     account = InstagramAccount.objects.get(pk=account_id)
     client = get_instagram_account_client(account.client_settings, account.internal_proxy)
@@ -37,12 +37,21 @@ def update_profile_info(self, account_id):
                 (new_profile_info["media_count"] != old_profile_info.media_count)
                 or ((now - account.last_media_check) > media_force_delta)
         ):
+            if (now - account.last_media_check) > media_force_delta:
+                _logger.log_event(op, "Update medias because 'Last Media Check'.")
+            else:
+                _logger.log_event(op, "Update media because 'Media Count Changed'.")
             update_user_medias.delay(account_id)
         if (
                 ((new_profile_info["follower_count"] != old_profile_info.follower_count)
                  or (new_profile_info["following_count"] != old_profile_info.following_count))
                 or ((now - account.last_followers_check) > follower_force_delta)
         ):
+            if (now - account.last_followers_check) > follower_force_delta:
+                _logger.log_event(op, "Update medias because 'Last Followers Check'.")
+            else:
+                _logger.log_event(op, "Update media because 'Followers Count Changed'.")
+            update_user_medias.delay(account_id)
             update_user_followers_followings_and_log_changes.delay(account_id)
         Profile.objects.filter(account=account).update(**new_profile_info)
     except Exception as exception:
@@ -241,3 +250,4 @@ def update_user_followers_followings_and_log_changes(self, account_id):
                 Following.objects.filter(account=account, user_pk__in=unfollowings_set).delete()
             account.last_followers_check = now()
             account.save(update_fields=("last_followers_check",))
+    _logger.log_event(op, "task done.")
