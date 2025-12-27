@@ -16,11 +16,10 @@ class DownloaderService:
         UrlTypeEnum.STORY: re.compile(r"https?://(?:www\.)?instagram\.com/stories/[^/]+/\d+"),
     }
 
-    @staticmethod
-    def _detect_instagram_url_type(url: str):
-        if _INSTAGRAM_URL_PATTERNS[UrlTypeEnum.POST].match(url):
+    def _detect_instagram_url_type(self, url: str):
+        if self._INSTAGRAM_URL_PATTERNS[UrlTypeEnum.POST].match(url):
             return UrlTypeEnum.POST
-        elif _INSTAGRAM_URL_PATTERNS[UrlTypeEnum.STORY].match(url):
+        elif self._INSTAGRAM_URL_PATTERNS[UrlTypeEnum.STORY].match(url):
             return UrlTypeEnum.STORY
         return UrlTypeEnum.UNKNOWN
 
@@ -53,7 +52,7 @@ class DownloaderService:
     def _resolve_story_url(self, url, client):
         story_pk = client.story_pk_from_url(url)
         story_info = client.story_info_v1(story_pk)
-        return self.extract_url_from_story(story_info)
+        return self._extract_url_from_story(story_info)
 
     def resolve_media_url(self, account, url) -> dict:
         client = account_svc.config.get_account_client(account)

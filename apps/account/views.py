@@ -1,4 +1,3 @@
-import json
 
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.contrib.auth import get_user_model
@@ -8,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework import permissions
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
 
 from apps.core.utils import Logger
 from apps.profiles.signals import profile_initialized
@@ -47,7 +47,7 @@ class LoginAPIView(APIView):
                     username=serializer.validated_data["username"],
                     password=serializer.validated_data["password"],
                     device=serializer.validated_data["device_settings"],
-                    proxy=proxy,
+                    proxy=proxy.proxy,
                     code=verification_code
                 )
             except BadPassword as msg:
@@ -151,7 +151,7 @@ class LogoutAPIView(APIView):
             return Response({"detail": "Refresh token required."}, status=status.HTTP_400_BAD_REQUEST)
         except TokenError:
             return Response({"detail": "Invalid token."}, status=status.HTTP_400_BAD_REQUEST)
-        user_logged_out.send(sender=user.__class__, request=request, user=request.user)
+        user_logged_out.send(sender=request.user.__class__, request=request, user=request.user)
         return Response({"detail": "Logout successful."}, status=status.HTTP_200_OK)
 
 
@@ -188,7 +188,7 @@ class AccountInitialAPIView(APIView):
             return base_response_with_error(msg=f"Connection error: {str(err)}", _status=status.HTTP_305_USE_PROXY)
         except Exception as err:
             err_cls = err.__class__.__name__
-            logger.log_event(self.__class__.__name__, log_data=f"Error {err_cls}: {str(e)}", level="ERROR")
+            logger.log_event(self.__class__.__name__, log_data=f"Error {err_cls}: {str(err)}", level="ERROR")
             return base_response_with_error(
                 msg="Initialization failed for unknown error!",
                 _status=status.HTTP_500_INTERNAL_SERVER_ERROR

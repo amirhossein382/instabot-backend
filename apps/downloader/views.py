@@ -13,7 +13,7 @@ _downloader_svc = DownloaderService()
 
 class DownloaderUrlResolverAPIView(APIView):
     def get(self, request, url):
-        account = self.request.user.instagram_account
+        account = request.user.instagram_account
         try:
             resolved_url: dict = _downloader_svc.resolve_media_url(account, url)
         except UnknownMediaUrlType as err:
