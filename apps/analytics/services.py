@@ -93,11 +93,18 @@ class AnalyticsService:
         return qs
 
     def _calculate_best_time_to_post(self, account):
-        qs = self._calculate_top_posts(account, limit=None)
-        qs.annotate(
-            weekday=ExtractWeekDay("taken_at"), hour=ExtractHour("taken_at"),
-        ).values("weekday", "hour").annotate(
-            avg_score=Avg("score"), posts_count=Count("id")
+        qs = (
+            self._calculate_top_posts(account, limit=None)
+            .order_by()
+            .annotate(
+                weekday=ExtractWeekDay("taken_at"),
+                hour=ExtractHour("taken_at"),
+            )
+            .values("weekday", "hour")
+            .annotate(
+                avg_score=Avg("score"),
+                posts_count=Count("id")
+            )
         )
         return qs
 
@@ -121,10 +128,10 @@ class AnalyticsService:
             BestTimeStats.objects.bulk_create([
                 BestTimeStats(
                     account=account,
-                    weekday=row.weekday,
-                    hour=row.hour,
-                    avg_score=row.avg_score,
-                    posts_count=row.posts_count,
+                    weekday=row["weekday"],
+                    hour=row["hour"],
+                    avg_score=row["avg_score"],
+                    posts_count=row["posts_count"],
                 )
                 for row in best_time_to_posts
             ])

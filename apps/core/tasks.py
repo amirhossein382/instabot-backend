@@ -32,7 +32,7 @@ class AuthenticatedAccountTask(BaseRetryTask):
     abstract = True
 
     def before_start(self, task_id, args, kwargs):
-        account_id = kwargs.get("account_id")
+        account_id = kwargs.get("account_id") or (args[0] if args else None)
         account = InstagramAccount.objects.select_related("user").get(pk=account_id)
 
         if not account.user.is_authenticated:
@@ -136,23 +136,44 @@ def instagram_api_task_exception_handler(self, op, exception, account):
 
 
 def pause_all_account_periodic_tasks(account: InstagramAccount):
+    op = "pause_all_account_periodic_tasks"
+    _logger.log_event(
+        op, f"Pausing all account periodic tasks.",
+    )
     _profile_svc.config.pause_or_resume_update_profile_info_periodic_task(account.pk, pause=True)
     _analytics_svc.config.pause_or_resume_daily_growth_logs_periodic_task(account.pk, pause=True)
     account.is_analyses_paused = True
     account.save(update_fields=("is_analyses_paused",))
+    _logger.log_event(
+        op, f"Account periodic tasks paused.",
+    )
 
 
 def resum_all_account_periodic_tasks(account: InstagramAccount):
+    op = "resum_all_account_periodic_tasks"
+    _logger.log_event(
+        op, f"Resuming all account periodic tasks.",
+    )
     _profile_svc.config.pause_or_resume_update_profile_info_periodic_task(account.pk, pause=False)
     _analytics_svc.config.pause_or_resume_daily_growth_logs_periodic_task(account.pk, pause=False)
     account.is_analyses_paused = False
     account.save(update_fields=("is_analyses_paused",))
+    _logger.log_event(
+        op, f"Account periodic tasks resumed.",
+    )
 
 
 @shared_task
 def apply_sync_resume_all_account_tasks(account_id):
+    op = "apply_sync_resume_all_account_tasks"
+    _logger.log_event(
+        op, f"Resuming all account periodic tasks in apply sync mode.",
+    )
     _profile_svc.config.pause_or_resume_update_profile_info_periodic_task(account_id, False)
     _analytics_svc.config.pause_or_resume_daily_growth_logs_periodic_task(account_id, False)
     account = InstagramAccount.objects.get(id=account_id)
     account.is_analyses_paused = False
     account.save(update_fields=("is_analyses_paused",))
+    _logger.log_event(
+        op, f"Account periodic tasks resumed in apply sync mode.",
+    )

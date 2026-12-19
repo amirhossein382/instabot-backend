@@ -112,7 +112,7 @@ class ProfileService:
     def fetch_medias(self, account, client: InstagramBaseClient) -> None:
         for chunk in self.load_user_posts(account, client):
             objs = [Post(account=account, **item) for item in chunk]
-            Post.objects.bulk_create(objs, batch_size=self.batch_size)
+            Post.objects.bulk_create(objs)
 
     def analyze_follower_changes(self, account) -> None:
         followers = Follower.objects.filter(account=account).values(

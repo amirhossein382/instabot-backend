@@ -92,6 +92,6 @@ class InstagramAccount(BaseTimeStampedModel):
         null=True, blank=True, related_name="instagram_accounts",
     )
     is_initialized = models.BooleanField(default=False)
-    is_analyses_paused = models.BooleanField(default=False, editable=False)
+    is_analyses_paused = models.BooleanField(default=False)
     last_media_check = models.DateTimeField(null=True, blank=True)
     last_followers_check = models.DateTimeField(null=True, blank=True)

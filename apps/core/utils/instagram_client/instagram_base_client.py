@@ -32,7 +32,20 @@ class InstagramBaseClient(ABC):
     def _clean_profile_object(data):
         data["user_pk"] = int(data["pk"])
         data["profile_pic_url"] = str(data["profile_pic_url"])
-        return data
+        return {
+            "user_pk": int(data["pk"]),
+            "username": data["username"],
+            "full_name": data["full_name"],
+            "profile_pic_url": str(data["profile_pic_url"]),
+            "external_url": str(data["external_url"]),
+            "media_count": data["media_count"],
+            "follower_count": data["follower_count"],
+            "following_count": data["following_count"],
+            "biography": data["biography"],
+            "is_private": data["is_private"],
+            "is_verified": data["is_verified"],
+            "is_business": data["is_business"],
+        }
 
     @staticmethod
     def _clean_media_object(media):
@@ -40,7 +53,7 @@ class InstagramBaseClient(ABC):
             "media_pk": getattr(media, "pk"),
             "media_type": getattr(media, "media_type"),
             "media_url": getattr(media, "video_url") or getattr(media, "thumbnail_url"),
-            "media_resources": getattr(media, "resources"),
+            "media_resources": [r.get("video_url") or r.get("thumbnail_url") for r in getattr(media, "resources", [])],
             "caption": getattr(media, "caption_text"),
             "taken_at": getattr(media, "taken_at"),
             "like_count": getattr(media, "like_count"),

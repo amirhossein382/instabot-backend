@@ -51,7 +51,7 @@ class Post(BaseTimeStampedModel):
     account = models.ForeignKey(InstagramAccount, on_delete=models.CASCADE, related_name="posts")
     media_pk = models.BigIntegerField(db_index=True)
     media_type = models.PositiveSmallIntegerField(choices=PostTypeEnum.CHOICES)
-    media_url = models.URLField(null=True, blank=True)
+    media_url = models.URLField(null=True, blank=True, max_length=1000)
     media_resources = models.JSONField(null=True, blank=True, default=list)
     caption = models.TextField(blank=True)
     taken_at = models.DateTimeField()

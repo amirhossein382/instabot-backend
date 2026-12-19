@@ -1,2 +1,2 @@
 -r base.txt
-instagrapi==2.2.1
+instagrapi==3.2.26

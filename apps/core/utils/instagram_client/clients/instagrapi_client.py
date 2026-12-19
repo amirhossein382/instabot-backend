@@ -82,8 +82,8 @@ class InstagrapiClient(InstagramBaseClient):
         self.client.delay_range = range(5, 16)
         if settings:
             self.set_session(settings)
-        if proxy:
-            self.set_proxy(proxy)
+        # if proxy:
+        #     self.set_proxy(proxy)
 
     @property
     def get_user_id(self):
@@ -110,15 +110,20 @@ class InstagrapiClient(InstagramBaseClient):
         max_id = ""
         max_amount = 20
         buffer = []
+        unique_set = set()
         while True:
             self._do_sleep()
             users, max_id = self.client.user_followers_v1_chunk(
                 user_id=self.get_user_id, max_amount=max_amount, max_id=max_id
             )
-            print(f"Following requests count {self.client.private_requests_count}")
+            print(f"Follower requests count {self.client.private_requests_count}")
             self._normalize_requests(users, self.client)
             for user in users:
-                buffer.append(self._clean_user_object(user))
+                cleaned_user = self._clean_user_object(user)
+                if cleaned_user["user_pk"] in unique_set:
+                    continue
+                unique_set.add(cleaned_user["user_pk"])
+                buffer.append(cleaned_user)
                 if len(buffer) >= self.batch_size:
                     yield buffer
                     buffer = []
@@ -132,6 +137,7 @@ class InstagrapiClient(InstagramBaseClient):
         max_id = ""
         max_amount = 20
         buffer = []
+        unique_set = set()
         while True:
             self._do_sleep()
             users, max_id = self.client.user_following_v1_chunk(
@@ -140,7 +146,11 @@ class InstagrapiClient(InstagramBaseClient):
             print(f"Following requests count {self.client.private_requests_count}")
             self._normalize_requests(users, self.client)
             for user in users:
-                buffer.append(self._clean_user_object(user))
+                cleaned_user = self._clean_user_object(user)
+                if cleaned_user["user_pk"] in unique_set:
+                    continue
+                unique_set.add(cleaned_user["user_pk"])
+                buffer.append(cleaned_user)
                 if len(buffer) >= self.batch_size:
                     yield buffer
                     buffer = []
@@ -182,7 +192,7 @@ class InstagrapiClient(InstagramBaseClient):
         op = self.op + ".login"
         device = kwargs.get("device")
         code = kwargs.get("code")
-        self.client.set_proxy(proxy)
+        # self.client.set_proxy(proxy)
         ig_settings_is_correct = False
         max_retries = 3
         retries = 0
