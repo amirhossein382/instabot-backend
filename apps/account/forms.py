@@ -1,4 +1,4 @@
-from django.contrib.auth.forms import UserChangeForm, UserCreationForm, SetUnusablePasswordMixin, UsernameField
+from django.contrib.auth.forms import UserChangeForm, UserCreationForm, SetUnusablePasswordMixin
 
 from django.contrib.auth import get_user_model
 

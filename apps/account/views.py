@@ -35,75 +35,75 @@ class LoginAPIView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request, *args, **kwargs):
-        verification_code = request.query_params.get("verification_code")
+        # verification_code = request.query_params.get("verification_code")
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
-        proxy, err = proxy_svc.get_valid_proxy()
+        # proxy, err = proxy_svc.get_valid_proxy()
 
-        if proxy:
-            _logger.log_event(
-                self.__class__.__name__,
-                f"username: {serializer.validated_data["username"]}, password: {serializer.validated_data["password"]}, proxy: {proxy.proxy}"
+        # if proxy:
+        _logger.log_event(
+            self.__class__.__name__,
+            f"username: {serializer.validated_data["username"]}, password: {serializer.validated_data["password"]}, proxy: {proxy.proxy}"
+        )
+        try:
+            client = account_svc.login_user_to_instagram(
+                username=serializer.validated_data["username"],
+                password=serializer.validated_data["password"],
+                # device=serializer.validated_data["device_settings"],
+                # proxy=proxy.proxy,
+                # code=verification_code
             )
-            try:
-                client = account_svc.login_user_to_instagram(
-                    username=serializer.validated_data["username"],
-                    password=serializer.validated_data["password"],
-                    device=serializer.validated_data["device_settings"],
-                    proxy=proxy.proxy,
-                    code=verification_code
-                )
-            except InstagramError as exc:
-                status_code = getattr(exc, "status_code", 500)
-                return base_response_with_error(str(exc), _status=status_code)
-            except Exception as exc:
-                exc_cls = exc.__class__.__name__
-                _logger.log_event(
-                    self.__class__.__name__, log_data=f"Login {exc_cls} error: {exc}",
-                    level="WARNING"
-                )
-                return base_response_with_error("Internal server error!.", _status=500)
-            else:
-                with transaction.atomic():
-                    user, created = User.objects.get_or_create(
-                        username=serializer.validated_data["username"],
-                        defaults={
-                            "password": make_password(serializer.validated_data['password']),
-                        }
-                    )
-                    account, account_created = InstagramAccount.objects.update_or_create(
-                        user=user,
-                        defaults={
-                            "client_settings": encrypt_client_settings(client.get_session()),
-                            "internal_proxy": proxy
-                        },
-                        create_defaults={
-                            "client_settings": encrypt_client_settings(client.get_session()),
-                            "internal_proxy": proxy
-                        }
-                    )
-                if created:
-                    user.full_clean()
-                    user.save()
-
-                if account_created:
-                    account.save()
-
-                # tokens = account_svc.get_tokens_for_user(user)
-                # user_logged_in.send(sender=user.__class__, request=request, user=user)
-                # return Response(data=tokens, status=status.HTTP_201_CREATED)
-                login(request=request, user=user)
-                return Response(data="Logged in success")
-
+        except InstagramError as exc:
+            status_code = getattr(exc, "status_code", 500)
+            return base_response_with_error(str(exc), _status=status_code)
+        except Exception as exc:
+            exc_cls = exc.__class__.__name__
+            _logger.log_event(
+                self.__class__.__name__, log_data=f"Login {exc_cls} error: {exc}",
+                level="WARNING"
+            )
+            return base_response_with_error("Internal server error!.", _status=500)
         else:
-            if err is None:
-                return base_response_with_error(
-                    f"Account does not have a proxy.", _status=status.HTTP_401_UNAUTHORIZED
+            with transaction.atomic():
+                user, created = User.objects.get_or_create(
+                    username=serializer.validated_data["username"],
+                    defaults={
+                        "password": make_password(serializer.validated_data['password']),
+                    }
                 )
-            else:
-                return base_response_with_error(
-                    f"Proxy error --> {str(err)}", _status=status.HTTP_401_UNAUTHORIZED
+                account, account_created = InstagramAccount.objects.update_or_create(
+                    user=user,
+                    defaults={
+                        "client_settings": encrypt_client_settings(client.get_session()),
+                        # "internal_proxy": proxy
+                    },
+                    create_defaults={
+                        "client_settings": encrypt_client_settings(client.get_session()),
+                        # "internal_proxy": proxy
+                    }
                 )
+            if created:
+                user.full_clean()
+                user.save()
+
+            if account_created:
+                account.save()
+
+            # tokens = account_svc.get_tokens_for_user(user)
+            # user_logged_in.send(sender=user.__class__, request=request, user=user)
+            # return Response(data=tokens, status=status.HTTP_201_CREATED)
+            login(request=request, user=user)
+            return Response(data="Logged in success")
+
+        # else:
+        #     if err is None:
+        #         return base_response_with_error(
+        #             f"Account does not have a proxy.", _status=status.HTTP_401_UNAUTHORIZED
+        #         )
+        #     else:
+        #         return base_response_with_error(
+        #             f"Proxy error --> {str(err)}", _status=status.HTTP_401_UNAUTHORIZED
+        #         )
 
 
 class LogoutAPIView(APIView):

@@ -78,7 +78,7 @@ class InstagramBaseClient(ABC):
             print("Requests normalized.")
 
     @abstractmethod
-    def __init__(self, settings: dict = None, proxy: str = None):
+    def __init__(self, settings: dict | None = None, proxy: str | None = None):
         """
         __init__ method has to get just settings and proxy params
 

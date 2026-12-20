@@ -19,29 +19,29 @@ _logger = Logger()
 
 
 class _InstagrapiConfig:
-    app_version = "269.0.0.18.75"
-    version_code = "314665256"
-    locale = "en_US"
-    user_agent_template = (
-        "Instagram {app_version} "
-        "Android ({android_version}/{android_release}; "
-        "{dpi}; {resolution}; {manufacturer}; "
-        "{model}; {device}; {cpu}; {locale}; {version_code})"
-    )
-
-    def create_device_settings(self, device: dict):
-        device = device
-        device["app_version"] = self.app_version
-        device["version_code"] = self.version_code
-        return device
-
-    def create_user_agent(self, device: dict):
-        return self.user_agent_template.format(
-            app_version=self.app_version, android_version=device["android_version"],
-            android_release=device["android_release"], dpi=device["dpi"], resolution=device["resolution"],
-            manufacturer=device["manufacturer"], model=device["model"], device=device["device"],
-            cpu=device["cpu"], locale=self.locale, version_code=self.version_code
-        )
+    # app_version = "269.0.0.18.75"
+    # version_code = "314665256"
+    # locale = "en_US"
+    # user_agent_template = (
+    #     "Instagram {app_version} "
+    #     "Android ({android_version}/{android_release}; "
+    #     "{dpi}; {resolution}; {manufacturer}; "
+    #     "{model}; {device}; {cpu}; {locale}; {version_code})"
+    # )
+    #
+    # def create_device_settings(self, device: dict):
+    #     device = device
+    #     device["app_version"] = self.app_version
+    #     device["version_code"] = self.version_code
+    #     return device
+    #
+    # def create_user_agent(self, device: dict):
+    #     return self.user_agent_template.format(
+    #         app_version=self.app_version, android_version=device["android_version"],
+    #         android_release=device["android_release"], dpi=device["dpi"], resolution=device["resolution"],
+    #         manufacturer=device["manufacturer"], model=device["model"], device=device["device"],
+    #         cpu=device["cpu"], locale=self.locale, version_code=self.version_code
+    #     )
 
     @staticmethod
     def extract_url_from_album(media_info: Media) -> dict:
@@ -76,7 +76,7 @@ class InstagrapiClient(InstagramBaseClient):
     config = _InstagrapiConfig()
     batch_size = 1000
 
-    def __init__(self, settings: dict = None, proxy: str = None):
+    def __init__(self, settings: dict | None = None, proxy: str | None = None):
         self.op = self.__class__.__name__
         self.client = Client()
         self.client.delay_range = range(5, 16)
@@ -188,14 +188,14 @@ class InstagrapiClient(InstagramBaseClient):
             if not end_cursor:
                 break
 
-    def login(self, username: str, password: str, proxy: str, **kwargs):
+    def login(self, username: str, password: str, **kwargs):
         op = self.op + ".login"
         device = kwargs.get("device")
         code = kwargs.get("code")
         # self.client.set_proxy(proxy)
-        ig_settings_is_correct = False
-        max_retries = 3
-        retries = 0
+        # ig_settings_is_correct = False
+        # max_retries = 3
+        # retries = 0
         try:
             user = _USER.objects.get(username=username)
             _logger.log_event(op, log_data="User already exists")
@@ -204,53 +204,55 @@ class InstagrapiClient(InstagramBaseClient):
                     raise UserUnActiveException()
 
                 account = InstagramAccount.objects.get(user=user)
-                for _ in range(max_retries):
-                    retries += 1
-                    try:
-                        self.client.set_settings(decrypt_client_settings(account.client_settings))
-                        self.client.get_timeline_feed()
-                        _logger.log_event(op, log_data="User instagram session is valid.")
-                    except (ProxyError, HTTPError, GenericRequestError, ClientConnectionError) as err:
-                        err_cls = err.__class__.__name__
-                        _logger.log_event(op,
-                                          f"{err_cls} error: {str(err)}, retries :{retries}/{max_retries}.")
-                        if retries == max_retries:
-                            _logger.log_event(op, f"attempt {retries}/{max_retries}: {proxy} is not working...")
-                            raise ProxyError(f"{proxy} is not working!")
+                # for _ in range(max_retries):
+                #     retries += 1
+                #     try:
+                self.client.set_settings(decrypt_client_settings(account.client_settings))
+                _logger.log_event(op, log_data="User instagram session is valid.")
 
-                    except Exception as err:
-                        err_cls = err.__class__.__name__
-                        _logger.log_event(
-                            op, log_data=f"User instagram session is not valid, {err_cls} error: {err}",
-                            level="ERROR"
-                        )
-                        self.client.set_settings({})  # remove invalid settings
-                        settings = decrypt_client_settings(account.client_settings)
-                        self.client.set_device(device=settings["device_settings"])
-                        self.client.set_user_agent(settings["user_agent"])
-                        self.client.set_uuids(settings["uuids"])
-                        break
-                    else:
-                        ig_settings_is_correct = True
-                        break
+                # except (ProxyError, HTTPError, GenericRequestError, ClientConnectionError) as err:
+                #     err_cls = err.__class__.__name__
+                #     _logger.log_event(op,
+                #                       f"{err_cls} error: {str(err)}, retries :{retries}/{max_retries}.")
+                #     if retries == max_retries:
+                #         _logger.log_event(op, f"attempt {retries}/{max_retries}: {proxy} is not working...")
+                #         raise ProxyError(f"{proxy} is not working!")
+                #
+                # except Exception as err:
+                #     err_cls = err.__class__.__name__
+                #     _logger.log_event(
+                #         op, log_data=f"User instagram session is not valid, {err_cls} error: {err}",
+                #         level="ERROR"
+                #     )
+                #     self.client.set_settings({})  # remove invalid settings
+                #     settings = decrypt_client_settings(account.client_settings)
+                #     self.client.set_device(device=settings["device_settings"])
+                #     self.client.set_user_agent(settings["user_agent"])
+                #     self.client.set_uuids(settings["uuids"])
+                #     break
+                # else:
+                #     ig_settings_is_correct = True
+                #     break
 
             else:
                 raise BadPassword("Your account password is wrong!")
 
         except _USER.DoesNotExist:
             _logger.log_event(op, log_data="User does not exist.")
-            device_ = self.config.create_device_settings(device)
-            user_agent = self.config.create_user_agent(device_)
-            self.client.set_device(device_)
-            self.client.set_user_agent(user_agent)
+            # device_ = self.config.create_device_settings(device)
+            # user_agent = self.config.create_user_agent(device_)
+            # self.client.set_device(device_)
+            # self.client.set_user_agent(user_agent)
 
-        if not ig_settings_is_correct:
-            if code is not None:
-                _logger.log_event(op, log_data="Login user to instagram with verification code")
-                self.client.login(username=username, password=password, verification_code=str(code))
-            else:
-                _logger.log_event(op, log_data="Login user to instagram")
-                self.client.login(username=username, password=password)
+        self.client.login(username=username, password=password)
+
+        # if not ig_settings_is_correct:
+        #     if code is not None:
+        #         _logger.log_event(op, log_data="Login user to instagram with verification code")
+        #         self.client.login(username=username, password=password, verification_code=str(code))
+        #     else:
+        #         _logger.log_event(op, log_data="Login user to instagram")
+        #         self.client.login(username=username, password=password)
 
     def logout(self, username: str, password: str):
         self.client.logout()

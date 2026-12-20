@@ -86,7 +86,7 @@ class AdminUser(CustomUser):
 
 class InstagramAccount(BaseTimeStampedModel):
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, related_name="instagram_account")
-    client_settings = models.TextField()
+    client_settings = models.TextField(null=False, blank=False)
     internal_proxy = models.ForeignKey(
         "proxy.InternalProxy", on_delete=models.SET_NULL,
         null=True, blank=True, related_name="instagram_accounts",
