@@ -11,7 +11,7 @@ def get_instagram_client():
     raise NotImplementedError("Another provider Client not implemented.")
 
 
-def get_instagram_account_client(settings, proxy):
+def get_instagram_account_client(settings, proxy=None):
     """Get client with settings and proxy for related user."""
     if getattr(django_settings, "INSTAGRAM_PROVIDER", "Another Provider") == "instagrapi":
         return InstagrapiClient.get_account_client(settings=decrypt_client_settings(settings), proxy=proxy)

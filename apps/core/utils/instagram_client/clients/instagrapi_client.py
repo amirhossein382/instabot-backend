@@ -90,7 +90,7 @@ class InstagrapiClient(InstagramBaseClient):
         return str(self.client.user_id)
 
     @classmethod
-    def get_account_client(cls, settings, proxy):
+    def get_account_client(cls, settings, proxy=None):
         return cls(settings, proxy)
 
     def get_session(self):
@@ -107,58 +107,93 @@ class InstagrapiClient(InstagramBaseClient):
         return self._clean_profile_object(data)
 
     def load_followers_in_chunk(self, account, **kwargs):
-        max_id = ""
-        max_amount = 20
         buffer = []
-        unique_set = set()
-        while True:
-            self._do_sleep()
-            users, max_id = self.client.user_followers_v1_chunk(
-                user_id=self.get_user_id, max_amount=max_amount, max_id=max_id
-            )
-            print(f"Follower requests count {self.client.private_requests_count}")
-            self._normalize_requests(users, self.client)
-            for user in users:
-                cleaned_user = self._clean_user_object(user)
-                if cleaned_user["user_pk"] in unique_set:
-                    continue
-                unique_set.add(cleaned_user["user_pk"])
-                buffer.append(cleaned_user)
-                if len(buffer) >= self.batch_size:
-                    yield buffer
-                    buffer = []
-            if not max_id:
-                break
+
+        for user in self.client.iter_user_followers_v1(
+                user_id=self.get_user_id,
+                # amount=0,
+                # page_size=20,
+                order="date_followed_latest"
+        ):
+            buffer.append(self._clean_user_object(user))
+
+            if len(buffer) >= self.batch_size:
+                yield buffer
+                buffer = []
 
         if buffer:
             yield buffer
+
+    # def load_followers_in_chunk(self, account, **kwargs):
+    #     max_id = ""
+    #     max_amount = 20
+    #     buffer = []
+    #     unique_set = set()
+    #     while True:
+    #         self._do_sleep()
+    #         users, max_id = self.client.user_followers_v1_chunk(
+    #             user_id=self.get_user_id, max_amount=max_amount, max_id=max_id
+    #         )
+    #         print(f"Follower requests count {self.client.private_requests_count}")
+    #         self._normalize_requests(users, self.client)
+    #         for user in users:
+    #             cleaned_user = self._clean_user_object(user)
+    #             if cleaned_user["user_pk"] in unique_set:
+    #                 continue
+    #             unique_set.add(cleaned_user["user_pk"])
+    #             buffer.append(cleaned_user)
+    #             if len(buffer) >= self.batch_size:
+    #                 yield buffer
+    #                 buffer = []
+    #         if not max_id:
+    #             break
+    #
+    #     if buffer:
+    #         yield buffer
 
     def load_followings_in_chunk(self, account, **kwargs):
-        max_id = ""
-        max_amount = 20
         buffer = []
-        unique_set = set()
-        while True:
-            self._do_sleep()
-            users, max_id = self.client.user_following_v1_chunk(
-                user_id=self.get_user_id, max_amount=max_amount, max_id=max_id
-            )
-            print(f"Following requests count {self.client.private_requests_count}")
-            self._normalize_requests(users, self.client)
-            for user in users:
-                cleaned_user = self._clean_user_object(user)
-                if cleaned_user["user_pk"] in unique_set:
-                    continue
-                unique_set.add(cleaned_user["user_pk"])
-                buffer.append(cleaned_user)
-                if len(buffer) >= self.batch_size:
-                    yield buffer
-                    buffer = []
-            if not max_id:
-                break
+
+        for user in self.client.iter_user_following_v1(
+                user_id=self.get_user_id,
+                # amount=0,
+                # page_size=20,
+        ):
+            buffer.append(self._clean_user_object(user))
+
+            if len(buffer) >= self.batch_size:
+                yield buffer
+                buffer = []
 
         if buffer:
             yield buffer
+
+    # def load_followings_in_chunk(self, account, **kwargs):
+    #     max_id = ""
+    #     max_amount = 20
+    #     buffer = []
+    #     unique_set = set()
+    #     while True:
+    #         self._do_sleep()
+    #         users, max_id = self.client.user_following_v1_chunk(
+    #             user_id=self.get_user_id, max_amount=max_amount, max_id=max_id
+    #         )
+    #         print(f"Following requests count {self.client.private_requests_count}")
+    #         self._normalize_requests(users, self.client)
+    #         for user in users:
+    #             cleaned_user = self._clean_user_object(user)
+    #             if cleaned_user["user_pk"] in unique_set:
+    #                 continue
+    #             unique_set.add(cleaned_user["user_pk"])
+    #             buffer.append(cleaned_user)
+    #             if len(buffer) >= self.batch_size:
+    #                 yield buffer
+    #                 buffer = []
+    #         if not max_id:
+    #             break
+    #
+    #     if buffer:
+    #         yield buffer
 
     def resolve_media_url(self, url) -> dict:
         url_type = self._detect_instagram_url_type(url)
@@ -171,7 +206,7 @@ class InstagrapiClient(InstagramBaseClient):
                 raise UnknownMediaUrlType()
 
     def get_user_posts_in_chunk(self):
-        end_cursor = None
+        end_cursor = ""
         page_size = 12
 
         while True:

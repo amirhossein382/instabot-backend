@@ -29,7 +29,8 @@ def update_profile_info(self, account_id):
     current_time = now()
     op = "update_profile_info"
     account = InstagramAccount.objects.get(pk=account_id)
-    client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
+    # client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
+    client = get_instagram_account_client(account.client_settings)
     try:
         _logger.log_event(op, f"getting profile data from instagram...")
         new_profile_info = _profile_svc.load_profile_info(account, client)
@@ -69,7 +70,8 @@ def update_user_medias(self, account_id):
     op = "update_user_medias"
     _logger.log_event(op, "task is running...")
     account = InstagramAccount.objects.get(pk=account_id)
-    client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
+    client = get_instagram_account_client(account.client_settings)
+    # client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
     try:
         objs = []
         for chunk in _profile_svc.load_user_posts(account, client):
@@ -102,7 +104,8 @@ def update_user_followers_followings_and_log_changes(self, account_id):
 
     try:
         _logger.log_event(op, f"getting client for account {account.pk}")
-        client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
+        # client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
+        client = get_instagram_account_client(account.client_settings)
         _logger.log_event(op, f"getting new data from instagram for account {account.pk}")
         new_followers_dict = {}
         for chunk in _profile_svc.load_followers(account, client):
