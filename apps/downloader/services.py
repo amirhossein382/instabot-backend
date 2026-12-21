@@ -6,7 +6,7 @@ class DownloaderService:
     @staticmethod
     def resolve_media_url(account, url):
         try:
-            client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
+            client = get_instagram_account_client(account.client_settings)
             return client.resolve_media_url(url)
         except Exception as exc:
             exception_mapper(exc)

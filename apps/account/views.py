@@ -35,7 +35,6 @@ class LoginAPIView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request, *args, **kwargs):
-        # verification_code = request.query_params.get("verification_code")
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         # proxy, err = proxy_svc.get_valid_proxy()
@@ -43,15 +42,14 @@ class LoginAPIView(APIView):
         # if proxy:
         _logger.log_event(
             self.__class__.__name__,
-            f"username: {serializer.validated_data["username"]}, password: {serializer.validated_data["password"]}, proxy: {proxy.proxy}"
+            f"username: {serializer.validated_data["username"]}, password: {serializer.validated_data["password"]}"
         )
         try:
             client = account_svc.login_user_to_instagram(
                 username=serializer.validated_data["username"],
                 password=serializer.validated_data["password"],
-                # device=serializer.validated_data["device_settings"],
+                device=serializer.validated_data["device_settings"],
                 # proxy=proxy.proxy,
-                # code=verification_code
             )
         except InstagramError as exc:
             status_code = getattr(exc, "status_code", 500)
@@ -128,32 +126,32 @@ class AccountInitialAPIView(APIView):
     def get(self, request, *args, **kwargs):
         user = request.user
         account = InstagramAccount.objects.get(user=user)
-        # if account.is_initialized:
-        #     return Response(data="Account already initialized.", status=status.HTTP_200_OK)
+        if account.is_initialized:
+            return Response(data="Account already initialized.", status=status.HTTP_200_OK)
 
         _logger.log_event(self.__class__.__name__, log_data="initializing account...")
         try:
-            # client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
-            # with transaction.atomic():
-            #     _logger.log_event(self.__class__.__name__, log_data="fetching profile..")
-            #     profile_svc.fetch_profile_info(account, client)
-            #     _logger.log_event(self.__class__.__name__, log_data="fetching posts..")
-            #     profile_svc.fetch_medias(account, client)
-            #     _logger.log_event(self.__class__.__name__, log_data="fetching followers..")
-            #     profile_svc.fetch_followers(account, client)
-            #     _logger.log_event(self.__class__.__name__, log_data="fetching followings..")
-            #     profile_svc.fetch_followings(account, client)
-            #     _logger.log_event(self.__class__.__name__, log_data="fetching analyses..")
-            #     profile_svc.analyze_follower_changes(account=account)
-            #     account.is_initialized = True
-            #     account.last_followers_check = now()
-            #     account.last_media_check = now()
-            #     account.save(
-            #         update_fields=("is_initialized", "last_followers_check", "last_media_check")
-            #     )
-            #     transaction.on_commit(lambda: profile_initialized.send(
-            #         sender=self.__class__.__name__, account_id=account.pk
-            #     ))
+            client = get_instagram_account_client(account.client_settings)
+            with transaction.atomic():
+                _logger.log_event(self.__class__.__name__, log_data="fetching profile..")
+                profile_svc.fetch_profile_info(account, client)
+                _logger.log_event(self.__class__.__name__, log_data="fetching posts..")
+                profile_svc.fetch_medias(account, client)
+                _logger.log_event(self.__class__.__name__, log_data="fetching followers..")
+                profile_svc.fetch_followers(account, client)
+                _logger.log_event(self.__class__.__name__, log_data="fetching followings..")
+                profile_svc.fetch_followings(account, client)
+                _logger.log_event(self.__class__.__name__, log_data="fetching analyses..")
+                profile_svc.analyze_follower_changes(account=account)
+                account.is_initialized = True
+                account.last_followers_check = now()
+                account.last_media_check = now()
+                account.save(
+                    update_fields=("is_initialized", "last_followers_check", "last_media_check")
+                )
+                transaction.on_commit(lambda: profile_initialized.send(
+                    sender=self.__class__.__name__, account_id=account.pk
+                ))
             profile_initialized.send(
                 sender=self.__class__.__name__, account_id=account.pk
             )

@@ -19,29 +19,6 @@ _logger = Logger()
 
 
 class _InstagrapiConfig:
-    # app_version = "269.0.0.18.75"
-    # version_code = "314665256"
-    # locale = "en_US"
-    # user_agent_template = (
-    #     "Instagram {app_version} "
-    #     "Android ({android_version}/{android_release}; "
-    #     "{dpi}; {resolution}; {manufacturer}; "
-    #     "{model}; {device}; {cpu}; {locale}; {version_code})"
-    # )
-    #
-    # def create_device_settings(self, device: dict):
-    #     device = device
-    #     device["app_version"] = self.app_version
-    #     device["version_code"] = self.version_code
-    #     return device
-    #
-    # def create_user_agent(self, device: dict):
-    #     return self.user_agent_template.format(
-    #         app_version=self.app_version, android_version=device["android_version"],
-    #         android_release=device["android_release"], dpi=device["dpi"], resolution=device["resolution"],
-    #         manufacturer=device["manufacturer"], model=device["model"], device=device["device"],
-    #         cpu=device["cpu"], locale=self.locale, version_code=self.version_code
-    #     )
 
     @staticmethod
     def extract_url_from_album(media_info: Media) -> dict:
@@ -78,7 +55,7 @@ class InstagrapiClient(InstagramBaseClient):
 
     def __init__(self, settings: dict | None = None, proxy: str | None = None):
         self.op = self.__class__.__name__
-        self.client = Client()
+        self.client = Client(with_challenge_flow=False)
         self.client.delay_range = range(5, 16)
         if settings:
             self.set_session(settings)
@@ -226,7 +203,6 @@ class InstagrapiClient(InstagramBaseClient):
     def login(self, username: str, password: str, **kwargs):
         op = self.op + ".login"
         device = kwargs.get("device")
-        code = kwargs.get("code")
         # self.client.set_proxy(proxy)
         # ig_settings_is_correct = False
         # max_retries = 3
@@ -274,20 +250,10 @@ class InstagrapiClient(InstagramBaseClient):
 
         except _USER.DoesNotExist:
             _logger.log_event(op, log_data="User does not exist.")
-            # device_ = self.config.create_device_settings(device)
-            # user_agent = self.config.create_user_agent(device_)
-            # self.client.set_device(device_)
-            # self.client.set_user_agent(user_agent)
+            self.client.set_device({**self.client.device_settings, **device})
+            self.client.set_user_agent()
 
         self.client.login(username=username, password=password)
-
-        # if not ig_settings_is_correct:
-        #     if code is not None:
-        #         _logger.log_event(op, log_data="Login user to instagram with verification code")
-        #         self.client.login(username=username, password=password, verification_code=str(code))
-        #     else:
-        #         _logger.log_event(op, log_data="Login user to instagram")
-        #         self.client.login(username=username, password=password)
 
     def logout(self, username: str, password: str):
         self.client.logout()
