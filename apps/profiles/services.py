@@ -6,7 +6,7 @@ from django_celery_beat.models import IntervalSchedule, PeriodicTask
 from apps.enums import FollowerChangeStatusEnum
 from apps.core.utils.instagram_client import InstagramBaseClient
 from .models import FollowerChange, Follower, Following, Post, Profile
-from ..core.utils.instagram_client.exceptions import exception_mapper
+from ..core.utils.instagram_client.exceptions.exceptions import map_instagram_exception
 
 
 class ProfileConfig:
@@ -69,7 +69,12 @@ class ProfileService:
         try:
             return client.load_profile(account=account)
         except Exception as exc:
-            exception_mapper(exc)
+            mapped_exception = map_instagram_exception(exc)
+
+            if mapped_exception is None:
+                raise
+
+            raise mapped_exception from exc
 
     @staticmethod
     def load_followers(account, client: InstagramBaseClient):
@@ -77,7 +82,12 @@ class ProfileService:
             for users in client.load_followers_in_chunk(account=account):
                 yield users
         except Exception as exc:
-            exception_mapper(exc)
+            mapped_exception = map_instagram_exception(exc)
+
+            if mapped_exception is None:
+                raise
+
+            raise mapped_exception from exc
 
     @staticmethod
     def load_followings(account, client: InstagramBaseClient):
@@ -85,7 +95,12 @@ class ProfileService:
             for users in client.load_followings_in_chunk(account=account):
                 yield users
         except Exception as exc:
-            exception_mapper(exc)
+            mapped_exception = map_instagram_exception(exc)
+
+            if mapped_exception is None:
+                raise
+
+            raise mapped_exception from exc
 
     @staticmethod
     def load_user_posts(account, client: InstagramBaseClient):
@@ -93,7 +108,12 @@ class ProfileService:
             for medias in client.get_user_posts_in_chunk():
                 yield medias
         except Exception as exc:
-            exception_mapper(exc)
+            mapped_exception = map_instagram_exception(exc)
+
+            if mapped_exception is None:
+                raise
+
+            raise mapped_exception from exc
 
     def fetch_profile_info(self, account, client: InstagramBaseClient) -> None:
         profile_info = self.load_profile_info(account, client)

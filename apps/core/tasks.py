@@ -10,7 +10,7 @@ from apps.analytics.services import AnalyticsService
 from apps.profiles.services import ProfileService
 from apps.notifications import tasks as notifications_tasks
 from apps.core.utils.logger import Logger
-from apps.core.utils.instagram_client.exceptions import (
+from apps.core.utils.instagram_client.exceptions.exceptions import (
     InstagramConnectionError, InstagramLoginRequired, InstagramThrottled,
     InstagramTwoFactorRequired, InstagramUnauthorized, InstagramActionBlocked
 )

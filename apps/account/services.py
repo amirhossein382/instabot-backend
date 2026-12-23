@@ -9,8 +9,8 @@ from django.contrib.auth import get_user_model
 # from rest_framework_simplejwt.tokens import RefreshToken
 # from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 
-from apps.core.utils.instagram_client import get_instagram_client, get_instagram_account_client
-from apps.core.utils.instagram_client.exceptions import exception_mapper
+from apps.core.utils.instagram_client import get_instagram_client
+from exceptions.exceptions import map_instagram_exception
 
 
 class AccountService:
@@ -53,4 +53,9 @@ class AccountService:
         try:
             client.login(username, password, **kwargs)
         except Exception as exc:
-            exception_mapper(exc)
+            mapped_exception = map_instagram_exception(exc)
+
+            if mapped_exception is None:
+                raise
+
+            raise mapped_exception from exc

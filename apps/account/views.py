@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 
 from apps.core.utils import Logger, encrypt_client_settings
 from apps.core.utils.instagram_client import get_instagram_account_client
-from apps.core.utils.instagram_client.exceptions import InstagramError
+from apps.core.utils.instagram_client.exceptions.exceptions import InstagramError
 from apps.profiles.signals import profile_initialized
 from apps.profiles.services import ProfileService
 from apps.proxy.services import ProxyService
