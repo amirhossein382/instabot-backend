@@ -74,10 +74,10 @@ class InstagrapiClient(InstagramBaseClient):
         return self.client.get_settings()
 
     def set_session(self, session_data: dict):
-        self.client.set_settings(session_data)
+        return self.client.set_settings(session_data)
 
     def set_proxy(self, proxy: str):
-        self.client.set_proxy(proxy)
+        return self.client.set_proxy(proxy)
 
     def load_profile(self, account, **kwargs):
         data = self.client.user_info(self.get_user_id, use_cache=False).model_dump()
@@ -253,7 +253,7 @@ class InstagrapiClient(InstagramBaseClient):
             self.client.set_device({**self.client.device_settings, **device})
             self.client.set_user_agent()
 
-        self.client.login(username=username, password=password)
+        return self.client.login(username=username, password=password)
 
     def logout(self, username: str, password: str):
         self.client.logout()

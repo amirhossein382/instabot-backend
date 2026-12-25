@@ -189,8 +189,13 @@ def update_user_followers_followings_and_log_changes(self, account_id):
             )
 
         def bulk_insert_in_batches(model_cls, objects, batch_size=1000):
+            created_objects = []
+
             for i in range(0, len(objects), batch_size):
-                model_cls.objects.bulk_create(objects[i:i + batch_size])
+                batch = model_cls.objects.bulk_create(objects[i:i + batch_size])
+                created_objects.extend(batch)
+
+            return created_objects
 
         def append_changes(pks, change_type, source_dict, already_changes):
             for user_pk in pks:
@@ -246,11 +251,12 @@ def update_user_followers_followings_and_log_changes(self, account_id):
         with transaction.atomic():
             if changes:
                 _logger.log_event(op, "adding user new changes...")
-                bulk_insert_in_batches(FollowerChange, changes)
-
-                # Create internal change notifications
-                _logger.log_event(op, "notifying changes...")
-                notifications_tasks.notify_changes.delay([c.user_pk for c in changes])
+                created_changes = bulk_insert_in_batches(FollowerChange, changes)
+                change_ids = [change.pk for change in created_changes]
+                _logger.log_event(op, "scheduling change notifications...")
+                transaction.on_commit(
+                    lambda: notifications_tasks.notify_changes.delay(account.pk, change_ids)
+                )
 
                 # Delete expired Changes...
                 _logger.log_event(op, f"deleting user expire changes...")

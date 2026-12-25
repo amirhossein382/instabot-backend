@@ -23,7 +23,7 @@ class Notification(models.Model):
 
 class PushNotifDevice(BaseTimeStampedModel):
     account = models.ForeignKey(InstagramAccount, on_delete=models.CASCADE, related_name="Devices")
-    token = models.CharField(max_length=255, blank=True, null=True)
+    token = models.CharField(max_length=255, unique=True)
     is_active = models.BooleanField(
         verbose_name=_("Is active"),
         default=True,

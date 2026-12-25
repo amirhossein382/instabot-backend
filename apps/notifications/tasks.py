@@ -8,9 +8,18 @@ notification_svc = NotificationService()
 
 
 @shared_task
-def notify_changes(change_ids: list[int], push=False):
-    changes = FollowerChange.objects.filter(user_pk__in=change_ids)
-    account = changes.first().account
+def notify_changes(account_id: int,change_ids: list[int], push=False):
+    changes = FollowerChange.objects.filter(
+        account_id=account_id,
+        pk__in=change_ids
+    ).select_related("account")
+
+    first_change = changes.first()
+
+    if first_change is None:
+        return
+
+    account = first_change.account
 
     push_messages = []
     for change in changes:

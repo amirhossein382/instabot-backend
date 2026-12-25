@@ -52,6 +52,7 @@ class AccountService:
         client = get_instagram_client()
         try:
             client.login(username, password, **kwargs)
+            return client
         except Exception as exc:
             mapped_exception = map_instagram_exception(exc)
 

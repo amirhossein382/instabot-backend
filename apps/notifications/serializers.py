@@ -18,6 +18,14 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 
 class PushNotifDeviceSerializer(serializers.ModelSerializer):
+    account = serializers.PrimaryKeyRelatedField(read_only=True)
+
     class Meta:
         model = PushNotifDevice
-        fields = ("account", "token", "is_active")
+        fields = (
+            "id",
+            "account",
+            "token",
+            "is_active",
+        )
+        read_only_fields = ("id", "account")

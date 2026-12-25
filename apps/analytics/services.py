@@ -141,8 +141,12 @@ class AnalyticsService:
         start = timezone.now() - timedelta(days=days)
 
         qs = FollowerChange.objects.filter(
-            Q(account=account) & Q(created_at__gte=start) &
-            Q(change_type=FollowerChangeStatusEnum.NEW_FOLLOW) | Q(change_type=FollowerChangeStatusEnum.UNFOLLOW),
+            account=account,
+            created_at__gte=start,
+            change_type__in=[
+                FollowerChangeStatusEnum.NEW_FOLLOW,
+                FollowerChangeStatusEnum.UNFOLLOW,
+            ],
         ).values("change_type").annotate(count=Count("id"))
 
         result = {

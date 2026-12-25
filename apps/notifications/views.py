@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework import status
 from rest_framework.response import Response
@@ -31,25 +32,42 @@ class NotificationListAPIView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-class CreateOrUpdatePushNotifDeviceAPIView(APIView):
+class PushNotifDeviceAPIView(APIView):
     serializer_class = PushNotifDeviceSerializer
 
+    def get_account(self):
+        return get_object_or_404(InstagramAccount, user=self.request.user)
+
+    def get_queryset(self):
+        return PushNotifDevice.objects.filter(account=self.get_account())
+
     def post(self, request, *args, **kwargs):
+        account = self.get_account()
+
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        serializer.save(account=account)
 
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
 
     def patch(self, request, *args, **kwargs):
-
-        try:
-            instance = PushNotifDevice.objects.get(account__id=request.data["account"])
-        except PushNotifDevice.DoesNotExist:
-            return Response({"detail": "Device not found"}, status=status.HTTP_404_NOT_FOUND)
+        instance = get_object_or_404(self.get_queryset(), pk=kwargs["pk"])
 
         serializer = self.serializer_class(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def delete(self, request, *args, **kwargs):
+        instance = get_object_or_404(
+            self.get_queryset(),
+            pk=kwargs["pk"]
+        )
+
+        instance.delete()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
