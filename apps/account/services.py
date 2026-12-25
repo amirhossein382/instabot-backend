@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 # from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 
 from apps.core.utils.instagram_client import get_instagram_client
-from exceptions.exceptions import map_instagram_exception
+from apps.core.utils.instagram_client.exceptions.exceptions import map_instagram_exception
 
 
 class AccountService:

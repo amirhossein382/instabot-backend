@@ -3,7 +3,7 @@ from rest_framework import status as rest_status
 from rest_framework.response import Response
 
 from apps.core.utils import Logger
-from apps.core.utils.instagram_client.exceptions import InstagramError
+from apps.core.utils.instagram_client.exceptions.exceptions import InstagramError
 from apps.account.exceptions import base_response_with_error
 from .services import DownloaderService
 

@@ -160,6 +160,14 @@ class InstagramProxyBlocked(InstagramError):
     default_message = "Instagram has blocked the current proxy IP."
 
 
+class InstagramIpBlocked(InstagramError):
+    status_code = 503
+    code = "instagram_ip_blocked"
+    default_message = (
+        "Instagram has blocked the outgoing IP address."
+    )
+
+
 # ==================================================================
 # Client and API Compatibility
 # ==================================================================
@@ -458,10 +466,16 @@ def map_instagram_exception(
     # Proxy
     # --------------------------------------------------------------
 
-    if isinstance(exception, (ProxyAddressIsBlocked, SentryBlock)):
+    if isinstance(exception, ProxyAddressIsBlocked):
         return _map(
             exception,
             InstagramProxyBlocked,
+        )
+
+    if isinstance(exception, SentryBlock):
+        return _map(
+            exception,
+            InstagramIpBlocked,
         )
 
     # --------------------------------------------------------------

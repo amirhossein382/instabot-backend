@@ -1,6 +1,8 @@
 import json
 import random
 
+from django.db import transaction
+from django.utils import timezone
 from django_celery_beat.models import IntervalSchedule, PeriodicTask
 
 from apps.enums import FollowerChangeStatusEnum
@@ -44,20 +46,49 @@ class ProfileConfig:
                 task.enabled = True
             task.save()
 
-    def reschedule_update_profile_info_periodic_task(self, account_id: int):
-        try:
-            task = PeriodicTask.objects.get(name=self.update_profile_task_name.format(account_id=account_id))
-        except PeriodicTask.DoesNotExist:
-            pass
-        else:
+    def reschedule_update_profile_info_periodic_task(
+            self,
+            account_id: int,
+    ) -> int | None:
+
+        task_name = self.update_profile_task_name.format(
+            account_id=account_id
+        )
+
+        with transaction.atomic():
+            try:
+                task = (
+                    PeriodicTask.objects
+                    .select_for_update()
+                    .get(name=task_name)
+                )
+
+            except PeriodicTask.DoesNotExist:
+                return None
+
+            if not task.enabled:
+                return None
+
             next_run_time = random.randint(5, 20)
+
             schedule, _ = IntervalSchedule.objects.get_or_create(
                 every=next_run_time,
                 period=IntervalSchedule.MINUTES,
             )
+
             task.interval = schedule
-            task.save(update_fields=("interval",))
-            return next_run_time
+
+            # Start the next interval from task completion time.
+            task.last_run_at = timezone.now()
+
+            task.save(
+                update_fields=(
+                    "interval",
+                    "last_run_at",
+                )
+            )
+
+        return next_run_time
 
 
 class ProfileService:

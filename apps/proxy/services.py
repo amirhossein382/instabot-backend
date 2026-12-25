@@ -60,3 +60,9 @@ class ProxyService:
                 proxy.save(update_fields=("is_valid", "is_active"))
 
         return False, err
+
+    @staticmethod
+    def mark_blocked(proxy_id, reason=None):
+        proxy = InternalProxy.objects.get(id=proxy_id)
+        proxy.is_active = False
+        proxy.save(update_fields=("is_active",))

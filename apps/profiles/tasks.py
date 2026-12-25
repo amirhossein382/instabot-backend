@@ -1,14 +1,16 @@
+from celery.exceptions import Retry
 from django.db.models import Q
 from django.db import transaction
 from django.utils.timezone import now
 from celery import shared_task
+from datetime import timedelta
 
 from apps.account.models import InstagramAccount
 from apps.account.services import AccountService
 from apps.notifications import tasks as notifications_tasks
 from apps.core.utils import Logger
 from apps.core.utils.instagram_client import get_instagram_account_client
-from apps.core.tasks import AuthenticatedAccountTask, instagram_api_task_exception_handler
+from apps.core.tasks import AuthenticatedAccountTask, instagram_periodic_exception_handler
 from apps.enums import FollowerChangeStatusEnum
 from apps.proxy.services import ProxyService
 from apps.analytics.tasks import analyze_user_top_posts_and_best_time_to_post
@@ -23,15 +25,15 @@ _logger = Logger()
 
 @shared_task(bind=True, base=AuthenticatedAccountTask)
 def update_profile_info(self, account_id):
-    from datetime import timedelta
+    op = "update_profile_info"
     media_force_delta = timedelta(minutes=10)
     follower_force_delta = timedelta(minutes=15)
-    current_time = now()
-    op = "update_profile_info"
     account = InstagramAccount.objects.get(pk=account_id)
+    should_reschedule = True
     # client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
-    client = get_instagram_account_client(account.client_settings)
     try:
+        client = get_instagram_account_client(account.client_settings)
+        current_time = now()
         _logger.log_event(op, f"getting profile data from instagram...")
         new_profile_info = _profile_svc.load_profile_info(account, client)
         old_profile_info = Profile.objects.get(account=account)
@@ -53,26 +55,53 @@ def update_profile_info(self, account_id):
                 _logger.log_event(op, "Update medias because 'Last Followers Check'.")
             else:
                 _logger.log_event(op, "Update media because 'Followers Count Changed'.")
-            update_user_medias.delay(account_id)
             update_user_followers_followings_and_log_changes.delay(account_id)
         Profile.objects.filter(account=account).update(**new_profile_info)
     except Exception as exception:
-        instagram_api_task_exception_handler(self, op, exception, account)
+        try:
+            instagram_periodic_exception_handler(
+                self,
+                op,
+                exception,
+                account,
+            )
+        except (ConnectionError, TimeoutError):
+            # BaseRetryTask will handle these exceptions.
+            if self.request.retries < self.max_retries:
+                should_reschedule = False
+        except Retry:
+            # Celery has scheduled the retry.
+            # Do not schedule the normal next analysis run.
+            should_reschedule = False
+            raise
     finally:
-        next_run_time = _profile_svc.config.reschedule_update_profile_info_periodic_task(account_id)
-        _logger.log_event(
-            op, f"Rescheduling task to every {next_run_time} minutes..."
+        account.refresh_from_db(
+            fields=("is_analyses_paused",)
         )
+        if should_reschedule and not account.is_analyses_paused:
+            next_run_time = (
+                _profile_svc.config
+                .reschedule_update_profile_info_periodic_task(
+                    account_id
+                )
+            )
+            _logger.log_event(
+                op,
+                (
+                    f"Rescheduling next profile analysis "
+                    f"after {next_run_time} minutes."
+                ),
+            )
 
 
 @shared_task(bind=True, base=AuthenticatedAccountTask)
 def update_user_medias(self, account_id):
     op = "update_user_medias"
-    _logger.log_event(op, "task is running...")
+    _logger.log_event(op, "Task started.")
     account = InstagramAccount.objects.get(pk=account_id)
-    client = get_instagram_account_client(account.client_settings)
     # client = get_instagram_account_client(account.client_settings, account.internal_proxy.proxy)
     try:
+        client = get_instagram_account_client(account.client_settings)
         objs = []
         for chunk in _profile_svc.load_user_posts(account, client):
             objs.extend(Post(account=account, **item) for item in chunk)
@@ -85,14 +114,15 @@ def update_user_medias(self, account_id):
                 lambda: analyze_user_top_posts_and_best_time_to_post.delay(account_id)
             )
     except Exception as exception:
-        instagram_api_task_exception_handler(self, op, exception, account)
-    _logger.log_event(op, "task done.")
+        instagram_periodic_exception_handler(self, op, exception, account)
+        return
+    _logger.log_event(op, "Task completed successfully.")
 
 
 @shared_task(bind=True, base=AuthenticatedAccountTask)
 def update_user_followers_followings_and_log_changes(self, account_id):
     op = "update_user_followers_followings_and_log_changes"
-    _logger.log_event(op, "task is running...")
+    _logger.log_event(op, "Task started.")
 
     account = InstagramAccount.objects.select_related("user").get(pk=account_id)
 
@@ -117,7 +147,8 @@ def update_user_followers_followings_and_log_changes(self, account_id):
             for following in chunk:
                 new_followings_dict[following["user_pk"]] = following
     except Exception as exception:
-        instagram_api_task_exception_handler(self, op, exception, account)
+        instagram_periodic_exception_handler(self, op, exception, account)
+        return
 
     else:
         _logger.log_event(
@@ -254,4 +285,7 @@ def update_user_followers_followings_and_log_changes(self, account_id):
                 Following.objects.filter(account=account, user_pk__in=unfollowings_set).delete()
             account.last_followers_check = now()
             account.save(update_fields=("last_followers_check",))
-    _logger.log_event(op, "task done.")
+    _logger.log_event(
+        op,
+        "Followers and followings analysis completed successfully.",
+    )

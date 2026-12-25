@@ -95,3 +95,5 @@ class InstagramAccount(BaseTimeStampedModel):
     is_analyses_paused = models.BooleanField(default=False)
     last_media_check = models.DateTimeField(null=True, blank=True)
     last_followers_check = models.DateTimeField(null=True, blank=True)
+    periodic_tasks_paused_until = models.DateTimeField(null=True, blank=True)
+    periodic_tasks_pause_reason = models.CharField(max_length=64, blank=True, default="")
