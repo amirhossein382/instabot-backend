@@ -152,9 +152,6 @@ class AccountInitialAPIView(APIView):
                 transaction.on_commit(lambda: profile_initialized.send(
                     sender=self.__class__.__name__, account_id=account.pk
                 ))
-            profile_initialized.send(
-                sender=self.__class__.__name__, account_id=account.pk
-            )
         except InstagramError as exc:
             status_code = getattr(exc, "status_code", 500)
             return base_response_with_error(

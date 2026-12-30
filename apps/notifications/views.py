@@ -10,26 +10,63 @@ from .pagination_classes import NotificationPagination
 from ..account.exceptions import base_response_with_error
 
 
-class NotificationListAPIView(APIView):
+
+from rest_framework.generics import ListAPIView
+from rest_framework.exceptions import NotFound
+
+
+class NotificationListAPIView(ListAPIView):
     serializer_class = NotificationSerializer
     pagination_class = NotificationPagination
 
     def get_queryset(self):
-        account = InstagramAccount.objects.get(user=self.request.user)
-        return Notification.objects.filter(account=account)
-
-    def get(self, request, *args, **kwargs):
         try:
-            notifications = self.get_queryset()
+            self.account = InstagramAccount.objects.get(
+                user=self.request.user
+            )
         except InstagramAccount.DoesNotExist:
-            return base_response_with_error(msg="Instagram Account Not Found", _status=status.HTTP_404_NOT_FOUND)
+            raise NotFound("Instagram Account Not Found")
 
-        serializer = self.serializer_class(notifications, many=True)
-        unread_ids = notifications.filter(is_read=False).values_list("id", flat=True)
+        return (
+            Notification.objects
+            .filter(account=self.account)
+            .order_by("-created_at", "-id")
+        )
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+
+        page = self.paginate_queryset(queryset)
+
+        if page is not None:
+            notifications = page
+        else:
+            notifications = queryset
+
+        # Mark only notifications in the current page as read.
+        unread_ids = [
+            notification.pk
+            for notification in notifications
+            if not notification.is_read
+        ]
+
         if unread_ids:
-            Notification.objects.filter(id__in=unread_ids).update(is_read=True)
+            Notification.objects.filter(
+                account=self.account,
+                pk__in=unread_ids,
+                is_read=False,
+            ).update(is_read=True)
 
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        serializer = self.get_serializer(
+            notifications,
+            many=True,
+        )
+
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+
+        return Response(serializer.data)
+
 
 
 class PushNotifDeviceAPIView(APIView):

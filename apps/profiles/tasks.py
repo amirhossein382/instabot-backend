@@ -255,7 +255,7 @@ def update_user_followers_followings_and_log_changes(self, account_id):
                 change_ids = [change.pk for change in created_changes]
                 _logger.log_event(op, "scheduling change notifications...")
                 transaction.on_commit(
-                    lambda: notifications_tasks.notify_changes.delay(account.pk, change_ids)
+                    lambda: notifications_tasks.notify_changes.delay(account.pk, change_ids, push=True, )
                 )
 
                 # Delete expired Changes...

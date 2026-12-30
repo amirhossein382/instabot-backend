@@ -30,34 +30,46 @@ class NotificationService:
 
     def send_push_notif_to_account(self, account, title, body, image=None):
         op = f"{self.Op}.send_push_notif_to_account"
-        try:
-            device = PushNotifDevice.objects.get(account=account, is_active=True)
-        except PushNotifDevice.DoesNotExist:
-            return None
+        devices = PushNotifDevice.objects.filter(
+            account=account,
+            is_active=True,
+        )
 
-        if device.is_active:
+        if not devices.exists():
+            logger.log_event(
+                op,
+                log_data=f"No active push devices found for account {account.pk}.",
+                level="WARNING",
+            )
+            return []
+
+        successful_responses = []
+        for device in devices.iterator():
             message = messaging.Message(
-                notification=messaging.Notification(title=title, body=body, image=image),
-                token=device.token
+                notification=messaging.Notification(
+                    title=title,
+                    body=body,
+                    image=image,
+                ),
+                token=device.token,
             )
             try:
                 response = messaging.send(message)
                 device.last_notified_at = timezone.now()
                 device.save(update_fields=("last_notified_at",))
+                successful_responses.append(response)
                 logger.log_event(
                     op,
-                    log_data="sent notification."
+                    log_data=f"Notification sent successfully to device {device.pk}.",
                 )
-                return response
+
             except Exception as err:
                 logger.log_event(
                     op,
-                    log_data=f"failed to send notif --> {str(err)}", level="ERROR"
+                    log_data=(
+                        f"Failed to send notification to device {device.pk}: {err}"
+                    ),
+                    level="ERROR",
                 )
 
-        else:
-            logger.log_event(
-                op,
-                log_data="notification device is not active!"
-            )
-            return None
+        return successful_responses

@@ -27,6 +27,8 @@ class ProfileView(views.APIView):
             profile = self.get_queryset()
         except InstagramAccount.DoesNotExist as err:
             return base_response_with_error(str(err), status.HTTP_404_NOT_FOUND)
+        except Profile.DoesNotExist as err:
+            return base_response_with_error(str(err), status.HTTP_404_NOT_FOUND)
         serializer = ProfileSerializer(instance=profile)
         return Response(serializer.data)
 

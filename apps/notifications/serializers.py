@@ -10,11 +10,18 @@ class NotificationTypeSerializer(serializers.Serializer):
 
 
 class NotificationSerializer(serializers.ModelSerializer):
-    extra_data = NotificationTypeSerializer(read_only=True)
-
     class Meta:
         model = Notification
-        fields = ("type", "message", "extra_data", "created_at")
+        fields = (
+            "id",
+            "title",
+            "profile",
+            "type",
+            "message",
+            "is_read",
+            "created_at",
+        )
+        read_only_fields = fields
 
 
 class PushNotifDeviceSerializer(serializers.ModelSerializer):
