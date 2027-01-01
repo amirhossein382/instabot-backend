@@ -25,3 +25,12 @@ class BestPostTimeStatesSerializer(serializers.ModelSerializer):
         model = BestTimeStats
         fields = "__all__"
         # read_only_fields = "__all__"
+
+
+class FollowerSummaryQuerySerializer(serializers.Serializer):
+    days = serializers.IntegerField(
+        required=False,
+        default=7,
+        min_value=1,
+        max_value=365,
+    )

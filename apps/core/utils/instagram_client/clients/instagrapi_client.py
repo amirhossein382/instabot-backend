@@ -7,10 +7,10 @@ from apps.account.exceptions import UserUnActiveException
 from apps.account.models import InstagramAccount
 from apps.downloader.exceptions import UnknownMediaUrlType
 from apps.enums import MediasTypeEnum, UrlTypeEnum
-from ..exceptions.instagrapi_exceptions import (
-    BadPassword, ProxyError, HTTPError,
-    ClientConnectionError, GenericRequestError
-)
+# from ..exceptions.instagrapi_exceptions import (
+#     BadPassword, ProxyError, HTTPError,
+#     ClientConnectionError, GenericRequestError
+# )
 from ..instagram_base_client import InstagramBaseClient
 from ... import decrypt_client_settings, Logger
 
@@ -210,43 +210,39 @@ class InstagrapiClient(InstagramBaseClient):
         try:
             user = _USER.objects.get(username=username)
             _logger.log_event(op, log_data="User already exists")
-            if user.check_password(password):
-                if not user.is_active:
-                    raise UserUnActiveException()
+            if not user.is_active:
+                raise UserUnActiveException()
 
-                account = InstagramAccount.objects.get(user=user)
-                # for _ in range(max_retries):
-                #     retries += 1
-                #     try:
-                self.client.set_settings(decrypt_client_settings(account.client_settings))
-                _logger.log_event(op, log_data="User instagram session is valid.")
+            account = InstagramAccount.objects.get(user=user)
+            # for _ in range(max_retries):
+            #     retries += 1
+            #     try:
+            self.client.set_settings(decrypt_client_settings(account.client_settings))
+            _logger.log_event(op, log_data="User instagram session is valid.")
 
-                # except (ProxyError, HTTPError, GenericRequestError, ClientConnectionError) as err:
-                #     err_cls = err.__class__.__name__
-                #     _logger.log_event(op,
-                #                       f"{err_cls} error: {str(err)}, retries :{retries}/{max_retries}.")
-                #     if retries == max_retries:
-                #         _logger.log_event(op, f"attempt {retries}/{max_retries}: {proxy} is not working...")
-                #         raise ProxyError(f"{proxy} is not working!")
-                #
-                # except Exception as err:
-                #     err_cls = err.__class__.__name__
-                #     _logger.log_event(
-                #         op, log_data=f"User instagram session is not valid, {err_cls} error: {err}",
-                #         level="ERROR"
-                #     )
-                #     self.client.set_settings({})  # remove invalid settings
-                #     settings = decrypt_client_settings(account.client_settings)
-                #     self.client.set_device(device=settings["device_settings"])
-                #     self.client.set_user_agent(settings["user_agent"])
-                #     self.client.set_uuids(settings["uuids"])
-                #     break
-                # else:
-                #     ig_settings_is_correct = True
-                #     break
-
-            else:
-                raise BadPassword("Your account password is wrong!")
+            # except (ProxyError, HTTPError, GenericRequestError, ClientConnectionError) as err:
+            #     err_cls = err.__class__.__name__
+            #     _logger.log_event(op,
+            #                       f"{err_cls} error: {str(err)}, retries :{retries}/{max_retries}.")
+            #     if retries == max_retries:
+            #         _logger.log_event(op, f"attempt {retries}/{max_retries}: {proxy} is not working...")
+            #         raise ProxyError(f"{proxy} is not working!")
+            #
+            # except Exception as err:
+            #     err_cls = err.__class__.__name__
+            #     _logger.log_event(
+            #         op, log_data=f"User instagram session is not valid, {err_cls} error: {err}",
+            #         level="ERROR"
+            #     )
+            #     self.client.set_settings({})  # remove invalid settings
+            #     settings = decrypt_client_settings(account.client_settings)
+            #     self.client.set_device(device=settings["device_settings"])
+            #     self.client.set_user_agent(settings["user_agent"])
+            #     self.client.set_uuids(settings["uuids"])
+            #     break
+            # else:
+            #     ig_settings_is_correct = True
+            #     break
 
         except _USER.DoesNotExist:
             _logger.log_event(op, log_data="User does not exist.")

@@ -9,8 +9,6 @@ from .models import Notification, PushNotifDevice
 from .pagination_classes import NotificationPagination
 from ..account.exceptions import base_response_with_error
 
-
-
 from rest_framework.generics import ListAPIView
 from rest_framework.exceptions import NotFound
 
@@ -35,38 +33,31 @@ class NotificationListAPIView(ListAPIView):
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
-
         page = self.paginate_queryset(queryset)
 
-        if page is not None:
-            notifications = page
-        else:
-            notifications = queryset
+        notifications = page if page is not None else queryset
 
-        # Mark only notifications in the current page as read.
-        unread_ids = [
-            notification.pk
-            for notification in notifications
-            if not notification.is_read
+        unread_notifications = [
+            notification for notification in notifications if not notification.is_read
         ]
-
-        if unread_ids:
+        if unread_notifications:
+            unread_ids = [notification.pk for notification in unread_notifications]
             Notification.objects.filter(
                 account=self.account,
                 pk__in=unread_ids,
                 is_read=False,
             ).update(is_read=True)
 
-        serializer = self.get_serializer(
-            notifications,
-            many=True,
-        )
+            # Synchronize cached instances with the database state.
+            for notification in unread_notifications:
+                notification.is_read = True
+
+        serializer = self.get_serializer(notifications, many=True)
 
         if page is not None:
             return self.get_paginated_response(serializer.data)
 
         return Response(serializer.data)
-
 
 
 class PushNotifDeviceAPIView(APIView):

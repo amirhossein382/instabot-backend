@@ -148,22 +148,48 @@ class ProfileService:
 
     def fetch_profile_info(self, account, client: InstagramBaseClient) -> None:
         profile_info = self.load_profile_info(account, client)
-        Profile.objects.create(account=account, **profile_info)
+        Profile.objects.update_or_create(account=account, defaults=profile_info)
 
     def fetch_followers(self, account, client: InstagramBaseClient) -> None:
         for chunk in self.load_followers(account, client):
             objs = [Follower(account=account, **item) for item in chunk]
-            Follower.objects.bulk_create(objs, batch_size=self.batch_size)
+            Follower.objects.bulk_create(
+                objs, batch_size=self.batch_size, update_conflicts=True,
+                unique_fields=["account", "user_pk"],
+                update_fields=[
+                    "username",
+                    "full_name",
+                    "profile_pic_url",
+                ]
+            )
 
     def fetch_followings(self, account, client: InstagramBaseClient) -> None:
         for chunk in self.load_followings(account, client):
             objs = [Following(account=account, **item) for item in chunk]
-            Following.objects.bulk_create(objs, batch_size=self.batch_size)
+            Following.objects.bulk_create(
+                objs, batch_size=self.batch_size, update_conflicts=True,
+                unique_fields=["account", "user_pk"],
+                update_fields=[
+                    "username",
+                    "full_name",
+                    "profile_pic_url",
+                ]
+            )
 
     def fetch_medias(self, account, client: InstagramBaseClient) -> None:
         for chunk in self.load_user_posts(account, client):
             objs = [Post(account=account, **item) for item in chunk]
-            Post.objects.bulk_create(objs)
+            Post.objects.bulk_create(
+                objs, batch_size=50, update_conflicts=True,
+                unique_fields=["account", "media_pk"],
+                update_fields=[
+                    "media_type", "media_url",
+                    "media_resources", "caption",
+                    "taken_at", "like_count",
+                    "comment_count", "view_count",
+                    "created_at", "updated_at"
+                ]
+            )
 
     def analyze_follower_changes(self, account) -> None:
         followers = Follower.objects.filter(account=account).values(

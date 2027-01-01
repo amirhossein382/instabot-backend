@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model, login, logout
 # from django.contrib.auth import get_user_model
 
 from django.contrib.auth.hashers import make_password
-from django.utils.timezone import now
+from django.shortcuts import get_object_or_404
 from django.db import transaction
 from rest_framework.response import Response
 from rest_framework import status
@@ -13,9 +13,7 @@ from rest_framework import permissions
 from rest_framework.views import APIView
 
 from apps.core.utils import Logger, encrypt_client_settings
-from apps.core.utils.instagram_client import get_instagram_account_client
 from apps.core.utils.instagram_client.exceptions.exceptions import InstagramError
-from apps.profiles.signals import profile_initialized
 from apps.profiles.services import ProfileService
 from apps.proxy.services import ProxyService
 from .models import InstagramAccount
@@ -63,10 +61,12 @@ class LoginAPIView(APIView):
             return base_response_with_error("Internal server error!.", _status=500)
         else:
             with transaction.atomic():
-                user, created = User.objects.get_or_create(
+                user, created = User.objects.update_or_create(
                     username=serializer.validated_data["username"],
                     defaults={
-                        "password": make_password(serializer.validated_data['password']),
+                        "password": make_password(
+                            serializer.validated_data["password"]
+                        ),
                     }
                 )
                 account, account_created = InstagramAccount.objects.update_or_create(
@@ -106,7 +106,7 @@ class LoginAPIView(APIView):
 
 class LogoutAPIView(APIView):
 
-    def get(self, *args, **kwargs):
+    def post(self, *args, **kwargs):
         _logger.log_event(self.__class__.__name__, log_data="user logged out")
         logout(self.request)
         return Response({"detail": "Logged out successfully."}, status=status.HTTP_200_OK)
@@ -123,49 +123,71 @@ class LogoutAPIView(APIView):
 
 class AccountInitialAPIView(APIView):
 
-    def get(self, request, *args, **kwargs):
-        user = request.user
-        account = InstagramAccount.objects.get(user=user)
-        if account.is_initialized:
-            return Response(data="Account already initialized.", status=status.HTTP_200_OK)
+    def post(self, request, *args, **kwargs):
+        return self._start_initialization(request)
 
-        _logger.log_event(self.__class__.__name__, log_data="initializing account...")
-        try:
-            client = get_instagram_account_client(account.client_settings)
-            with transaction.atomic():
-                _logger.log_event(self.__class__.__name__, log_data="fetching profile..")
-                profile_svc.fetch_profile_info(account, client)
-                _logger.log_event(self.__class__.__name__, log_data="fetching posts..")
-                profile_svc.fetch_medias(account, client)
-                _logger.log_event(self.__class__.__name__, log_data="fetching followers..")
-                profile_svc.fetch_followers(account, client)
-                _logger.log_event(self.__class__.__name__, log_data="fetching followings..")
-                profile_svc.fetch_followings(account, client)
-                _logger.log_event(self.__class__.__name__, log_data="fetching analyses..")
-                profile_svc.analyze_follower_changes(account=account)
-                account.is_initialized = True
-                account.last_followers_check = now()
-                account.last_media_check = now()
-                account.save(
-                    update_fields=("is_initialized", "last_followers_check", "last_media_check")
+    def _start_initialization(self, request):
+        with transaction.atomic():
+            account = get_object_or_404(
+                InstagramAccount.objects.select_for_update(),
+                user=request.user,
+            )
+            if account.is_initialized:
+                return Response(
+                    {"status": InstagramAccount.InitializationStatus.COMPLETED},
+                    status=status.HTTP_200_OK,
                 )
-                transaction.on_commit(lambda: profile_initialized.send(
-                    sender=self.__class__.__name__, account_id=account.pk
-                ))
-        except InstagramError as exc:
-            status_code = getattr(exc, "status_code", 500)
-            return base_response_with_error(
-                msg=str(exc), _status=status_code
-            )
-        except Exception as msg:
-            err_cls = msg.__class__.__name__
-            _logger.log_event(
-                self.__class__.__name__, log_data=f"Error {err_cls}: {str(msg)}", level="WARNING"
-            )
-            return base_response_with_error(
-                msg="Initialization failed for unknown error!",
-                _status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+            if account.initialization_status in (
+                    InstagramAccount.InitializationStatus.PENDING,
+                    InstagramAccount.InitializationStatus.RUNNING,
+            ):
+                return Response(
+                    {"status": account.initialization_status},
+                    status=status.HTTP_202_ACCEPTED,
+                )
+            account.initialization_status = InstagramAccount.InitializationStatus.PENDING
+            account.initialization_error = ""
+            account.save(update_fields=("initialization_status", "initialization_error"))
+            from .tasks import initialize_instagram_account
+            def enqueue_initialization():
+                try:
+                    initialize_instagram_account.delay(account.pk)
+                except Exception as exc:
+                    InstagramAccount.objects.filter(
+                        pk=account.pk,
+                        initialization_status=InstagramAccount.InitializationStatus.PENDING,
+                    ).update(
+                        initialization_status=InstagramAccount.InitializationStatus.FAILED,
+                        initialization_error="Initialization could not be queued. Please try again.",
+                    )
+                    _logger.log_event(self.__class__.__name__,
+                                      f"Could not enqueue account initialization: {type(exc).__name__}",
+                                      level="ERROR",
+                                      )
+                    raise
 
-        _logger.log_event(self.__class__.__name__, log_data="Account initial done.")
-        return Response(data="initialized successfully", status=status.HTTP_201_CREATED)
+            transaction.on_commit(
+                enqueue_initialization
+            )
+        return Response(
+            {"status": InstagramAccount.InitializationStatus.PENDING},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class AccountInitializationStatusAPIView(APIView):
+    def get(self, request, *args, **kwargs):
+        account = get_object_or_404(InstagramAccount, user=request.user)
+        initialization_status = (
+            InstagramAccount.InitializationStatus.COMPLETED
+            if account.is_initialized
+            else account.initialization_status
+        )
+        return Response(
+            {
+                "status": initialization_status,
+                "is_initialized": account.is_initialized,
+                "error": account.initialization_error or None,
+            },
+            status=status.HTTP_200_OK,
+        )

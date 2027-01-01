@@ -6,7 +6,7 @@ from apps.account.models import InstagramAccount
 from apps.account.exceptions import base_response_with_error
 from apps.profiles.models import Post
 from .serializers import (
-    DailyFollowerGrowthLogSerializer, TopPostSerializer, BestPostTimeStatesSerializer
+    DailyFollowerGrowthLogSerializer, TopPostSerializer, BestPostTimeStatesSerializer, FollowerSummaryQuerySerializer
 )
 from .models import DailyFollowerGrowthLog, TopPosts, BestTimeStats
 from .services import AnalyticsService
@@ -99,8 +99,12 @@ class BestTimeToPostAPIView(views.APIView):
 class FollowerSummaryAPIView(views.APIView):
 
     def get(self, request, *args, **kwargs):
+        query_serializer = FollowerSummaryQuerySerializer(
+            data=request.query_params
+        )
+        query_serializer.is_valid(raise_exception=True)
         account = request.user.instagram_account
-        days = int(request.query_params.get("days", 7))
+        days = query_serializer.validated_data["days"]
 
         data = _analytics_svc.get_follower_summary(account, days)
 

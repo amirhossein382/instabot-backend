@@ -155,18 +155,24 @@ def update_user_followers_followings_and_log_changes(self, account_id):
             op, f"analyze instagram new followers, followings for account {account.pk}"
         )
         old_followers_dict = {
-            f.user_pk: f for f in Follower.objects.filter(account=account).iterator(chunk_size=1000)
+            f.user_pk: f
+            for f in Follower.objects.filter(account=account).iterator(
+                chunk_size=1000
+            )
         }
-        # There is no need to full data of Following yet!
-        # old_followings_dict = {
-        #     f.user_pk: f for f in
-        #     Following.objects.filter(account=account).values_list("user_pk", flat=True)
-        # }
 
-        old_follower_pks = set(old_followers_dict.keys())
-        old_following_pks = set(Following.objects.filter(account=account).values_list("user_pk", flat=True))
-        new_follower_pks = set(new_followers_dict.keys())
-        new_following_pks = set(new_followings_dict.keys())
+        old_followings_dict = {
+            f.user_pk: f
+            for f in Following.objects.filter(account=account).iterator(
+                chunk_size=1000
+            )
+        }
+
+        old_follower_pks = set(old_followers_dict)
+        old_following_pks = set(old_followings_dict)
+
+        new_follower_pks = set(new_followers_dict)
+        new_following_pks = set(new_followings_dict)
 
         new_followers_set = new_follower_pks - old_follower_pks
         unfollowers_set = old_follower_pks - new_follower_pks
@@ -174,6 +180,8 @@ def update_user_followers_followings_and_log_changes(self, account_id):
         unfollowings_set = old_following_pks - new_following_pks
         mutual_set = new_follower_pks.intersection(new_following_pks)
         not_back_set = new_following_pks - new_follower_pks
+        existing_followers_set = new_follower_pks & old_follower_pks
+        existing_followings_set = new_following_pks & old_following_pks
 
         changes = []
 
@@ -201,6 +209,85 @@ def update_user_followers_followings_and_log_changes(self, account_id):
             for user_pk in pks:
                 if (user_pk, change_type) not in already_changes:
                     changes.append(build_change(user_pk, change_type, source_dict))
+
+        def update_existing_records(
+                model_cls,
+                existing_pks,
+                source_dict,
+                batch_size=1000,
+        ):
+            objects = []
+
+            for user_pk in existing_pks:
+                data = source_dict[user_pk]
+
+                objects.append(
+                    model_cls(
+                        account=account,
+                        user_pk=user_pk,
+                        username=data["username"],
+                        full_name=data.get("full_name", ""),
+                        profile_pic_url=data.get("profile_pic_url", ""),
+                    )
+                )
+
+            if objects:
+                model_cls.objects.bulk_update(
+                    objects,
+                    fields=(
+                        "username",
+                        "full_name",
+                        "profile_pic_url",
+                    ),
+                    batch_size=batch_size,
+                )
+
+        def sync_existing_records(
+                old_objects_dict,
+                new_data_dict,
+                batch_size=1000,
+        ):
+            objects_to_update = []
+
+            for user_pk, obj in old_objects_dict.items():
+                data = new_data_dict.get(user_pk)
+
+                if data is None:
+                    continue
+
+                updated = False
+
+                fields = {
+                    "username": data.get("username", obj.username),
+                    "full_name": data.get("full_name", obj.full_name),
+                    "profile_pic_url": data.get(
+                        "profile_pic_url",
+                        obj.profile_pic_url,
+                    ),
+                }
+
+                for field, value in fields.items():
+                    if getattr(obj, field) != value:
+                        setattr(obj, field, value)
+                        updated = True
+
+                if updated:
+                    objects_to_update.append(obj)
+
+            if objects_to_update:
+                model_cls = type(objects_to_update[0])
+
+                model_cls.objects.bulk_update(
+                    objects_to_update,
+                    fields=[
+                        "username",
+                        "full_name",
+                        "profile_pic_url",
+                    ],
+                    batch_size=batch_size,
+                )
+
+            return len(objects_to_update)
 
         existing_changes = set(
             FollowerChange.objects.filter(
@@ -289,6 +376,18 @@ def update_user_followers_followings_and_log_changes(self, account_id):
             if unfollowings_set:
                 _logger.log_event(op, "deleting user expire followings...")
                 Following.objects.filter(account=account, user_pk__in=unfollowings_set).delete()
+            # Sync existing followers
+            if existing_followers_set:
+                _logger.log_event(op, "syncing existing followers...")
+                updated_count = sync_existing_records(old_followers_dict, new_followers_dict)
+                _logger.log_event(
+                    op,
+                    f"Updated {updated_count} existing followers."
+                )
+            if existing_followings_set:
+                _logger.log_event(op, "syncing existing followings...")
+                updated_count = sync_existing_records(old_followings_dict, new_followings_dict)
+                _logger.log_event(op, f"Updated {updated_count} existing followings.")
             account.last_followers_check = now()
             account.save(update_fields=("last_followers_check",))
     _logger.log_event(

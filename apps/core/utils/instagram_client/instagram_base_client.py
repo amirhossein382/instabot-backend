@@ -20,24 +20,26 @@ class InstagramBaseClient(ABC):
         return UrlTypeEnum.UNKNOWN
 
     @staticmethod
-    def _clean_user_object(user):
+    def _clean_url(value):
+        return str(value) if value is not None else None
+
+    def _clean_user_object(self, user):
         return {
             "user_pk": int(user.pk),
             "username": user.username,
             "full_name": user.full_name,
-            "profile_pic_url": str(user.profile_pic_url),
+            "profile_pic_url": self._clean_url(user.profile_pic_url),
         }
 
-    @staticmethod
-    def _clean_profile_object(data):
+    def _clean_profile_object(self, data):
         data["user_pk"] = int(data["pk"])
         data["profile_pic_url"] = str(data["profile_pic_url"])
         return {
             "user_pk": int(data["pk"]),
             "username": data["username"],
             "full_name": data["full_name"],
-            "profile_pic_url": str(data["profile_pic_url"]),
-            "external_url": str(data["external_url"]),
+            "profile_pic_url": self._clean_url(data.get("profile_pic_url")),
+            "external_url": self._clean_url(data.get("external_url")),
             "media_count": data["media_count"],
             "follower_count": data["follower_count"],
             "following_count": data["following_count"],

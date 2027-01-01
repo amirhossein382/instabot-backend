@@ -1,12 +1,13 @@
-import firebase_admin
-from firebase_admin import messaging, initialize_app
-from firebase_admin import credentials
+import threading
+
+from firebase_admin import messaging, initialize_app, get_app, credentials
 from django.conf import settings
 from django.utils import timezone
 
 from .models import PushNotifDevice, Notification
 from apps.core.utils import Logger
 
+_firebase_init_lock = threading.Lock()
 logger = Logger()
 
 
@@ -14,13 +15,24 @@ class NotificationService:
     def __init__(self):
         self.Op = self.__class__.__name__
 
-        if not len(firebase_admin._apps):
-            self._initialize_push_service()
-
     @staticmethod
     def _initialize_push_service():
-        cred = credentials.Certificate(settings.FIREBASE_CRED_PATH)
-        initialize_app(cred)
+        try:
+            return get_app()
+        except ValueError:
+            pass
+
+        with _firebase_init_lock:
+            try:
+                return get_app()
+            except ValueError:
+                cred = credentials.Certificate(
+                    settings.FIREBASE_CRED_PATH
+                )
+                return initialize_app(cred)
+
+    def _ensure_push_service(self):
+        self._initialize_push_service()
 
     @classmethod
     def create_notification(cls, account, profile, title, message, notif_type):
@@ -42,6 +54,19 @@ class NotificationService:
                 level="WARNING",
             )
             return []
+        # Firebase is initialized only when push is requested.
+        try:
+            self._ensure_push_service()
+        except Exception as err:
+            logger.log_event(
+                op,
+                log_data=f"Firebase initialization failed: {err}",
+            )
+            return []
+        devices = PushNotifDevice.objects.filter(
+            account=account,
+            is_active=True,
+        )
 
         successful_responses = []
         for device in devices.iterator():

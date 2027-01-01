@@ -85,6 +85,20 @@ class AdminUser(CustomUser):
 
 
 class InstagramAccount(BaseTimeStampedModel):
+    class InitializationStatus:
+        NOT_STARTED = "not_started"
+        PENDING = "pending"
+        RUNNING = "running"
+        FAILED = "failed"
+        COMPLETED = "completed"
+        CHOICES = (
+            (NOT_STARTED, _("Not started")),
+            (PENDING, _("Pending")),
+            (RUNNING, _("Running")),
+            (FAILED, _("Failed")),
+            (COMPLETED, _("Completed")),
+        )
+
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, related_name="instagram_account")
     client_settings = models.TextField(null=False, blank=False)
     internal_proxy = models.ForeignKey(
@@ -92,6 +106,12 @@ class InstagramAccount(BaseTimeStampedModel):
         null=True, blank=True, related_name="instagram_accounts",
     )
     is_initialized = models.BooleanField(default=False)
+    initialization_status = models.CharField(
+        max_length=20,
+        choices=InitializationStatus.CHOICES,
+        default=InitializationStatus.NOT_STARTED,
+    )
+    initialization_error = models.TextField(blank=True, default="")
     is_analyses_paused = models.BooleanField(default=False)
     last_media_check = models.DateTimeField(null=True, blank=True)
     last_followers_check = models.DateTimeField(null=True, blank=True)
