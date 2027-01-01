@@ -233,4 +233,4 @@ class ProfileService:
                 change_type=FollowerChangeStatusEnum.NOT_BACK
             ))
 
-        FollowerChange.objects.bulk_create(change_objects, batch_size=self.batch_size)
+        FollowerChange.objects.bulk_create(change_objects, batch_size=self.batch_size, ignore_conflicts=True)

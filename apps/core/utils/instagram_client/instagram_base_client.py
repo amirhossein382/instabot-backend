@@ -32,8 +32,6 @@ class InstagramBaseClient(ABC):
         }
 
     def _clean_profile_object(self, data):
-        data["user_pk"] = int(data["pk"])
-        data["profile_pic_url"] = str(data["profile_pic_url"])
         return {
             "user_pk": int(data["pk"]),
             "username": data["username"],

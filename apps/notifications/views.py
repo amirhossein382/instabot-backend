@@ -67,35 +67,37 @@ class PushNotifDeviceAPIView(APIView):
         return get_object_or_404(InstagramAccount, user=self.request.user)
 
     def get_queryset(self):
-        return PushNotifDevice.objects.filter(account=self.get_account())
+        return PushNotifDevice.objects.filter(
+            account=self.get_account()
+        )
 
     def post(self, request, *args, **kwargs):
         account = self.get_account()
+        token = request.data.get("token")
+        instance = None
+        if isinstance(token, str) and token:
+            instance = PushNotifDevice.objects.filter(
+                token=token
+            ).first()
 
-        serializer = self.serializer_class(data=request.data)
+            # A token already assigned to another account
+            # must not be silently transferred.
+            if instance and instance.account_id != account.pk:
+                return Response(
+                    {
+                        "detail": "This device token is already registered to another account."
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        serializer = self.serializer_class(instance=instance, data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save(account=account)
-
+        serializer.save(account=account, is_active=True)
         return Response(
             serializer.data,
-            status=status.HTTP_201_CREATED
+            status=(
+                status.HTTP_200_OK
+                if instance
+                else status.HTTP_201_CREATED
+            ),
         )
-
-    def patch(self, request, *args, **kwargs):
-        instance = get_object_or_404(self.get_queryset(), pk=kwargs["pk"])
-
-        serializer = self.serializer_class(instance, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def delete(self, request, *args, **kwargs):
-        instance = get_object_or_404(
-            self.get_queryset(),
-            pk=kwargs["pk"]
-        )
-
-        instance.delete()
-
-        return Response(status=status.HTTP_204_NO_CONTENT)

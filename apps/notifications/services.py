@@ -32,16 +32,18 @@ class NotificationService:
                 return initialize_app(cred)
 
     def _ensure_push_service(self):
-        self._initialize_push_service()
+        return self._initialize_push_service()
 
     @classmethod
     def create_notification(cls, account, profile, title, message, notif_type):
         return Notification.objects.create(
-            account=account, profile=profile, title=title, message=message, type=notif_type
+            account=account, profile=profile, title=title,
+            message=message, type=notif_type,
         )
 
     def send_push_notif_to_account(self, account, title, body, image=None):
         op = f"{self.Op}.send_push_notif_to_account"
+
         devices = PushNotifDevice.objects.filter(
             account=account,
             is_active=True,
@@ -54,21 +56,23 @@ class NotificationService:
                 level="WARNING",
             )
             return []
-        # Firebase is initialized only when push is requested.
+
+        # Firebase initialization must fail visibly.
         try:
-            self._ensure_push_service()
+            firebase_app = self._ensure_push_service()
         except Exception as err:
             logger.log_event(
                 op,
-                log_data=f"Firebase initialization failed: {err}",
+                log_data=(
+                    f"Firebase initialization failed for account "
+                    f"{account.pk}: {type(err).__name__}: {err}"
+                ),
+                level="ERROR",
             )
-            return []
-        devices = PushNotifDevice.objects.filter(
-            account=account,
-            is_active=True,
-        )
+            raise
 
         successful_responses = []
+
         for device in devices.iterator():
             message = messaging.Message(
                 notification=messaging.Notification(
@@ -78,21 +82,26 @@ class NotificationService:
                 ),
                 token=device.token,
             )
+
             try:
-                response = messaging.send(message)
+                response = messaging.send(message, app=firebase_app)
                 device.last_notified_at = timezone.now()
                 device.save(update_fields=("last_notified_at",))
                 successful_responses.append(response)
                 logger.log_event(
                     op,
-                    log_data=f"Notification sent successfully to device {device.pk}.",
+                    log_data=(
+                        f"Notification sent successfully "
+                        f"to device {device.pk}."
+                    ),
                 )
 
             except Exception as err:
                 logger.log_event(
                     op,
                     log_data=(
-                        f"Failed to send notification to device {device.pk}: {err}"
+                        f"Failed to send notification to device "
+                        f"{device.pk}: {type(err).__name__}: {err}"
                     ),
                     level="ERROR",
                 )

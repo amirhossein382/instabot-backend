@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.hashers import make_password
 from django.shortcuts import get_object_or_404
 from django.db import transaction
+from django.utils.timezone import now
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework import permissions
@@ -16,10 +17,12 @@ from apps.core.utils import Logger, encrypt_client_settings
 from apps.core.utils.instagram_client.exceptions.exceptions import InstagramError
 from apps.profiles.services import ProfileService
 from apps.proxy.services import ProxyService
+from .constants import INITIALIZATION_STALE_AFTER
 from .models import InstagramAccount
 from .serializers import LoginSerializer
 from .services import AccountService
 from .exceptions import base_response_with_error
+from .tasks import initialize_instagram_account
 
 account_svc = AccountService()
 profile_svc = ProfileService()
@@ -124,53 +127,95 @@ class LogoutAPIView(APIView):
 class AccountInitialAPIView(APIView):
 
     def post(self, request, *args, **kwargs):
-        return self._start_initialization(request)
-
-    def _start_initialization(self, request):
         with transaction.atomic():
             account = get_object_or_404(
                 InstagramAccount.objects.select_for_update(),
                 user=request.user,
             )
+
             if account.is_initialized:
                 return Response(
-                    {"status": InstagramAccount.InitializationStatus.COMPLETED},
+                    {
+                        "status": InstagramAccount.InitializationStatus.COMPLETED
+                    },
                     status=status.HTTP_200_OK,
                 )
-            if account.initialization_status in (
-                    InstagramAccount.InitializationStatus.PENDING,
-                    InstagramAccount.InitializationStatus.RUNNING,
-            ):
+
+            current_status = account.initialization_status
+
+            if current_status == InstagramAccount.InitializationStatus.PENDING:
                 return Response(
-                    {"status": account.initialization_status},
+                    {"status": current_status},
                     status=status.HTTP_202_ACCEPTED,
                 )
-            account.initialization_status = InstagramAccount.InitializationStatus.PENDING
+
+            if current_status == InstagramAccount.InitializationStatus.RUNNING:
+                started_at = account.initialization_started_at
+
+                is_stale = (
+                        started_at is None
+                        or started_at <= now() - INITIALIZATION_STALE_AFTER
+                )
+
+                if not is_stale:
+                    return Response(
+                        {"status": current_status},
+                        status=status.HTTP_202_ACCEPTED,
+                    )
+
+                _logger.log_event(
+                    self.__class__.__name__,
+                    f"Stale initialization detected for account {account.pk}. Restarting.",
+                    level="WARNING",
+                )
+
+            account.initialization_status = (
+                InstagramAccount.InitializationStatus.PENDING
+            )
+            account.initialization_started_at = None
             account.initialization_error = ""
-            account.save(update_fields=("initialization_status", "initialization_error"))
-            from .tasks import initialize_instagram_account
+
+            account.save(update_fields=(
+                "initialization_status",
+                "initialization_started_at",
+                "initialization_error",
+            ))
+
+            account_id = account.pk
+
             def enqueue_initialization():
                 try:
-                    initialize_instagram_account.delay(account.pk)
+                    initialize_instagram_account.delay(account_id)
+
                 except Exception as exc:
                     InstagramAccount.objects.filter(
-                        pk=account.pk,
-                        initialization_status=InstagramAccount.InitializationStatus.PENDING,
+                        pk=account_id,
+                        initialization_status=(
+                            InstagramAccount.InitializationStatus.PENDING
+                        ),
                     ).update(
-                        initialization_status=InstagramAccount.InitializationStatus.FAILED,
-                        initialization_error="Initialization could not be queued. Please try again.",
+                        initialization_status=(
+                            InstagramAccount.InitializationStatus.FAILED
+                        ),
+                        initialization_started_at=None,
+                        initialization_error=(
+                            "Initialization could not be queued. Please try again."
+                        ),
                     )
-                    _logger.log_event(self.__class__.__name__,
-                                      f"Could not enqueue account initialization: {type(exc).__name__}",
-                                      level="ERROR",
-                                      )
+
+                    _logger.log_event(
+                        self.__class__.__name__,
+                        f"Could not enqueue initialization: {type(exc).__name__}",
+                        level="ERROR",
+                    )
                     raise
 
-            transaction.on_commit(
-                enqueue_initialization
-            )
+            transaction.on_commit(enqueue_initialization)
+
         return Response(
-            {"status": InstagramAccount.InitializationStatus.PENDING},
+            {
+                "status": InstagramAccount.InitializationStatus.PENDING
+            },
             status=status.HTTP_202_ACCEPTED,
         )
 
